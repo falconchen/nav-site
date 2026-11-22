@@ -14,7 +14,8 @@
 		"release:firefox": "node release-firefox-extension.js",
 		"dev": "wrangler dev",
 		"start": "wrangler dev",
-		"test": "vitest",
+		"test": "vitest run",
+		"test:watch": "vitest",
 		"test:frontend": "node --test test/frontend-loading.node.cjs test/note-render.node.cjs test/notes-export.node.cjs",
 		"deploy": "npm run build && wrangler deploy --env production"
 	},
