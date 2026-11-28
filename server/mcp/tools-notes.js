@@ -168,7 +168,7 @@ const list = {
 const get = {
     name: 'get_note',
     title: '读取记事',
-    description: '读取一条记事的完整正文。id 从 list_notes 拿。返回的 updatedAt 在用 update_note 改写整篇时要原样带上。',
+    description: '读取一条记事的完整正文（在返回的 body 字段里）。id 从 list_notes 拿。返回的 updatedAt 在用 update_note 改写整篇时要原样带上。',
     inputSchema: {
         type: 'object',
         properties: { id: { type: 'string', description: '记事 id。' } },
@@ -181,7 +181,8 @@ const get = {
             getNote(env, userId, args.id),
             listNotes(env, userId)
         ]);
-        return { ...noteView(note, folders, origin), content: note.content };
+        // 正文字段不能叫 content：ChatGPT 的 MCP 客户端解析工具返回的 JSON 时，遇到名为 content 的键会把整条结果丢成 {}
+        return { ...noteView(note, folders, origin), body: note.content };
     })
 };
 

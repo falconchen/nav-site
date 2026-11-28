@@ -755,7 +755,9 @@ describe('MCP', () => {
             expect(folders).toEqual({ folders: [{ id: folder.id, name: '对话总结', count: 1 }], unfiled: 0, total: 1 });
 
             const full = await tool('get_note', { id: note.id });
-            expect(full.content).toBe('# MCP 接入方案\n\n正文');
+            expect(full.body).toBe('# MCP 接入方案\n\n正文');
+            // ChatGPT 的 MCP 客户端遇到返回 JSON 含 content 键时会丢成 {}
+            expect(full).not.toHaveProperty('content');
             expect(full.updatedAt).toBe(note.updatedAt);
         });
 
@@ -777,6 +779,7 @@ describe('MCP', () => {
 
             const all = await tool('list_notes');
             expect(all.items.map((item) => item.title)).toEqual(['周报', '购物清单']);
+            expect(all.items[0]).not.toHaveProperty('body');
             expect(all.items[0]).not.toHaveProperty('content');
 
             expect((await tool('list_notes', { folder: '工作' })).items.map((item) => item.title)).toEqual(['周报']);
@@ -789,7 +792,7 @@ describe('MCP', () => {
             const { note } = await tool('create_note', { content: '标题\n第一段\n\n' });
             const result = await tool('update_note', { id: note.id, mode: 'append', content: '第二段' });
             expect(result.updated).toBe(true);
-            expect((await tool('get_note', { id: note.id })).content).toBe('标题\n第一段\n\n第二段');
+            expect((await tool('get_note', { id: note.id })).body).toBe('标题\n第一段\n\n第二段');
         });
 
         it('改写整篇必须带 base_updated_at，对不上就拒绝', async () => {
@@ -802,11 +805,11 @@ describe('MCP', () => {
             const stale = await tool('update_note', { id: note.id, content: '新内容', base_updated_at: '2020-01-01T00:00:00.000Z' });
             expect(stale.isError).toBe(true);
             expect(stale.text).toContain('get_note');
-            expect((await tool('get_note', { id: note.id })).content).toBe('原文');
+            expect((await tool('get_note', { id: note.id })).body).toBe('原文');
 
             const ok = await tool('update_note', { id: note.id, content: '新标题\n新内容', base_updated_at: note.updatedAt });
             expect(ok.note.title).toBe('新标题');
-            expect((await tool('get_note', { id: note.id })).content).toBe('新标题\n新内容');
+            expect((await tool('get_note', { id: note.id })).body).toBe('新标题\n新内容');
         });
 
         it('只移动文件夹或只改格式不用带正文', async () => {
@@ -861,7 +864,7 @@ describe('MCP', () => {
             expect((await tool('get_note', { id: note.id }, patB)).isError).toBe(true);
             expect((await tool('list_notes', {}, patB)).total).toBe(0);
             expect((await tool('delete_note', { id: note.id }, patB)).isError).toBe(true);
-            expect((await tool('get_note', { id: note.id })).content).toBe('A 的记事');
+            expect((await tool('get_note', { id: note.id })).body).toBe('A 的记事');
         });
 
         it('网页端发布过的记事，读取时带上公开链接', async () => {
