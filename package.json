@@ -16,7 +16,7 @@
 		"start": "wrangler dev",
 		"test": "vitest run",
 		"test:watch": "vitest",
-		"test:frontend": "node --test test/frontend-loading.node.cjs test/note-render.node.cjs test/notes-export.node.cjs",
+		"test:frontend": "node --test test/frontend-loading.node.cjs test/note-render.node.cjs test/notes-export.node.cjs test/backup-script.node.cjs",
 		"deploy": "npm run build && wrangler deploy --env production"
 	},
 	"devDependencies": {

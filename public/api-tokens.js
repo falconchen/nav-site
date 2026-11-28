@@ -2,7 +2,7 @@
  * 个人令牌管理
  *
  * 令牌给浏览器扩展、脚本调用 /api/v1 用。明文只在生成时返回一次，这里也只在本次打开的弹窗里展示。
- * 同一个弹窗下半部分是 AI 工具接入（MCP）：接入地址，和通过 OAuth 授权过的应用列表。
+ * 同一个弹窗下半部分包含 AI 工具接入（MCP）与记事本自动备份（只读备份令牌）。
  */
 
 const REVOKE_CONFIRM_MS = 3000;
@@ -45,10 +45,15 @@ async function openApiTokens() {
     document.getElementById('apiTokenNewValue').textContent = '';
     document.getElementById('apiTokenName').value = '';
 
+    document.getElementById('backupTokenNew').hidden = true;
+    document.getElementById('backupTokenNewValue').textContent = '';
+    document.getElementById('backupTokenName').value = '';
+
     document.getElementById('mcpUrl').textContent = `${location.origin}/mcp`;
+    document.getElementById('backupNotesUrl').textContent = `${location.origin}/api/backup/notes`;
 
     openModal('apiTokensModal');
-    await Promise.all([loadApiTokens(), loadOAuthGrants()]);
+    await Promise.all([loadApiTokens(), loadOAuthGrants(), loadBackupTokens()]);
 }
 
 async function loadApiTokens() {
@@ -246,5 +251,126 @@ async function handleGrantRevokeClick(button) {
         console.error('Error revoking oauth grant:', error);
         showNotification('撤销授权失败', 'error');
         button.disabled = false;
+    }
+}
+
+// ---------- 记事本自动备份 ----------
+
+async function copyBackupNotesUrl() {
+    try {
+        await copyText(document.getElementById('backupNotesUrl').textContent);
+        showNotification('备份地址已复制', 'success');
+    } catch {
+        showNotification('复制失败，请手动选中复制', 'error');
+    }
+}
+
+async function loadBackupTokens() {
+    const list = document.getElementById('backupTokenList');
+    list.innerHTML = '<p class="api-token-empty">加载中…</p>';
+
+    try {
+        const { ok, data } = await apiTokensRequest('/api/backup/tokens');
+        if (!ok) throw new Error(data.error || '加载失败');
+        renderBackupTokens(data.tokens || []);
+    } catch (error) {
+        console.error('Error loading backup tokens:', error);
+        list.innerHTML = '<p class="api-token-empty">备份令牌列表加载失败</p>';
+    }
+}
+
+function renderBackupTokens(tokens) {
+    const list = document.getElementById('backupTokenList');
+
+    if (tokens.length === 0) {
+        list.innerHTML = '<p class="api-token-empty">还没有备份令牌</p>';
+        return;
+    }
+
+    list.innerHTML = [...tokens]
+        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+        .map(token => `
+            <div class="api-token-item">
+                <div class="api-token-info">
+                    <div class="api-token-name">${escapeHtml(token.name)}</div>
+                    <div class="api-token-meta">
+                        <code>${escapeHtml(token.prefix)}…</code>
+                        · 创建于 ${escapeHtml(formatTokenTime(token.createdAt))}
+                        · 最后使用 ${escapeHtml(formatTokenTime(token.lastUsedAt))}
+                    </div>
+                </div>
+                <button type="button" class="api-token-revoke" data-backup-token-id="${escapeHtml(token.id)}">吊销</button>
+            </div>
+        `)
+        .join('');
+
+    list.querySelectorAll('.api-token-revoke').forEach(button => {
+        button.addEventListener('click', () => handleBackupTokenRevokeClick(button));
+    });
+}
+
+async function handleBackupTokenRevokeClick(button) {
+    if (!confirmSecondClick(button, '吊销')) return;
+
+    button.disabled = true;
+    try {
+        const id = encodeURIComponent(button.dataset.backupTokenId);
+        const { ok, data } = await apiTokensRequest(`/api/backup/tokens/${id}`, { method: 'DELETE' });
+        if (!ok) throw new Error(data.error || '吊销失败');
+        showNotification('备份令牌已吊销', 'success');
+        await loadBackupTokens();
+    } catch (error) {
+        console.error('Error revoking backup token:', error);
+        showNotification('吊销备份令牌失败', 'error');
+        button.disabled = false;
+        button.classList.remove('confirming');
+        button.textContent = '吊销';
+    }
+}
+
+async function createBackupToken() {
+    const nameInput = document.getElementById('backupTokenName');
+    const createBtn = document.getElementById('backupTokenCreateBtn');
+    createBtn.disabled = true;
+
+    try {
+        const { ok, status, data } = await apiTokensRequest('/api/backup/tokens', {
+            method: 'POST',
+            body: JSON.stringify({ name: nameInput.value.trim() })
+        });
+
+        if (!ok) {
+            showNotification(status === 409 ? '备份令牌数量已达上限，请先吊销不用的令牌' : '生成备份令牌失败', 'error');
+            return;
+        }
+
+        nameInput.value = '';
+        document.getElementById('backupTokenNewValue').textContent = data.token;
+        document.getElementById('backupTokenNew').hidden = false;
+        await loadBackupTokens();
+    } catch (error) {
+        console.error('Error creating backup token:', error);
+        showNotification('生成备份令牌失败', 'error');
+    } finally {
+        createBtn.disabled = false;
+    }
+}
+
+async function copyNewBackupToken() {
+    const el = document.getElementById('backupTokenNewValue');
+    const value = el.textContent;
+    if (!value) return;
+
+    try {
+        await copyText(value);
+        showNotification('备份令牌已复制', 'success');
+    } catch {
+        // 剪贴板不可用时选中文本，让用户手动复制
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        showNotification('请按 Ctrl/Cmd+C 复制', 'info');
     }
 }

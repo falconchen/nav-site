@@ -51,6 +51,52 @@ export async function redisGet(env, key) {
     }
 }
 
+/**
+ * 批量读取多个 key（100% 只读，走 Upstash REST 根路径 POST 命令数组，避免 URL 长度限制）
+ *
+ * @param {object} env
+ * @param {string[]} keys
+ * @returns {Promise<Array<any|null>>} 与 keys 一一对应的解析结果，不存在的项为 null
+ */
+export async function redisMGet(env, keys) {
+    if (!Array.isArray(keys) || keys.length === 0) return [];
+    const { url, token } = credentials(env);
+    let response;
+    try {
+        response = await fetch(url, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(['MGET', ...keys])
+        });
+    } catch (error) {
+        throw new RedisError(`Redis request failed: ${error.message}`);
+    }
+    if (!response.ok) {
+        throw new RedisError(`Redis responded ${response.status}`);
+    }
+    let payload;
+    try {
+        payload = await response.json();
+    } catch {
+        throw new RedisError('Redis response is not valid JSON');
+    }
+    const result = payload?.result;
+    if (!Array.isArray(result) || result.length !== keys.length) {
+        throw new RedisError('Redis MGET returned unexpected result');
+    }
+    return result.map((raw, i) => {
+        if (raw === null || raw === undefined) return null;
+        try {
+            return JSON.parse(raw);
+        } catch {
+            throw new RedisError(`Redis value of ${keys[i]} is not JSON`);
+        }
+    });
+}
+
 export async function redisSet(env, key, value) {
     await command(env, `set/${key}`, {
         method: 'POST',

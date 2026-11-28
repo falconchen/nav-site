@@ -9,7 +9,7 @@
  * 索引是读-改-写，没有并发保护，和 personal-tokens.js、user-data.js 的版本列表一样。
  */
 
-import { redisDel, redisGet, redisSet } from './redis.js';
+import { redisDel, redisGet, redisMGet, redisSet } from './redis.js';
 
 export const LIMITS = {
     maxNotes: 500,
@@ -17,6 +17,13 @@ export const LIMITS = {
     maxPublicNotes: 50,
     maxContentLength: 100000,
     maxFolderNameLength: 50
+};
+
+export const BACKUP_LIMITS = {
+    maxBatchKeys: 50,
+    maxBatchChars: 1_000_000,
+    maxTotalBytes: 50 * 1024 * 1024,
+    maxSnapshotAttempts: 3
 };
 
 export const SYNTAXES = ['plain', 'markdown'];
@@ -293,4 +300,139 @@ export async function deleteFolder(env, userId, folderId) {
         if (note.folderId === folder.id) note.folderId = null;
     });
     await writeIndex(env, userId, index);
+}
+
+function splitNoteBatches(notes) {
+    const batches = [];
+    let current = [];
+    let currentChars = 0;
+
+    for (const note of notes) {
+        const noteChars = Math.max(0, Number(note?.length) || 0);
+        if (
+            current.length > 0 &&
+            (current.length >= BACKUP_LIMITS.maxBatchKeys || currentChars + noteChars > BACKUP_LIMITS.maxBatchChars)
+        ) {
+            batches.push(current);
+            current = [];
+            currentChars = 0;
+        }
+        current.push(note);
+        currentChars += noteChars;
+    }
+
+    if (current.length > 0) {
+        batches.push(current);
+    }
+    return batches;
+}
+
+function indexEquals(a, b) {
+    if (a.folders.length !== b.folders.length || a.notes.length !== b.notes.length) {
+        return false;
+    }
+    for (let i = 0; i < a.folders.length; i++) {
+        const fa = a.folders[i];
+        const fb = b.folders[i];
+        if (!fa || !fb || fa.id !== fb.id || fa.name !== fb.name || fa.createdAt !== fb.createdAt) {
+            return false;
+        }
+    }
+    for (let i = 0; i < a.notes.length; i++) {
+        const na = a.notes[i];
+        const nb = b.notes[i];
+        if (
+            !na || !nb ||
+            na.id !== nb.id ||
+            na.title !== nb.title ||
+            na.syntax !== nb.syntax ||
+            na.folderId !== nb.folderId ||
+            na.length !== nb.length ||
+            na.createdAt !== nb.createdAt ||
+            na.updatedAt !== nb.updatedAt ||
+            na.publicId !== nb.publicId
+        ) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * 导出用户全量记事的只读一致性快照（供自动备份用，绝不写入 Redis）。
+ *
+ * 采用「读索引 → 分批 MGET 读正文 → 再读索引」双读校验：
+ * 捕获并发删除、并发更新正文但尚未写回索引的半提交窗口，并区分真实孤儿数据与并发修改。
+ */
+export async function exportNotesSnapshot(env, userId, { retryDelayMs } = {}) {
+    const computeDelay = typeof retryDelayMs === 'function'
+        ? retryDelayMs
+        : (typeof retryDelayMs === 'number' ? () => retryDelayMs : (attempt) => attempt * 150);
+
+    let lastFailure = 'concurrent';
+
+    for (let attempt = 1; attempt <= BACKUP_LIMITS.maxSnapshotAttempts; attempt++) {
+        const indexBefore = await readIndex(env, userId);
+        if (indexBefore.notes.length === 0) {
+            return { folders: indexBefore.folders, notes: [] };
+        }
+
+        const storedItems = [];
+        for (const batch of splitNoteBatches(indexBefore.notes)) {
+            const batchKeys = batch.map(note => contentKey(userId, note.id));
+            const batchValues = await redisMGet(env, batchKeys);
+            storedItems.push(...batchValues);
+        }
+
+        const indexAfter = await readIndex(env, userId);
+        const indexSame = indexEquals(indexBefore, indexAfter);
+
+        let hasMissingOrCorrupt = false;
+        let hasMetadataMismatch = false;
+        const contents = new Array(indexBefore.notes.length);
+
+        for (let i = 0; i < indexBefore.notes.length; i++) {
+            const note = indexBefore.notes[i];
+            const stored = storedItems[i];
+            if (stored === null || typeof stored?.content !== 'string') {
+                hasMissingOrCorrupt = true;
+                continue;
+            }
+            if (stored.content.length !== note.length || deriveTitle(stored.content) !== note.title) {
+                hasMetadataMismatch = true;
+                continue;
+            }
+            contents[i] = stored.content;
+        }
+
+        const allValid = !hasMissingOrCorrupt && !hasMetadataMismatch;
+        if (indexSame && allValid) {
+            const encoder = new TextEncoder();
+            let totalBytes = 0;
+            for (let i = 0; i < contents.length; i++) {
+                totalBytes += encoder.encode(contents[i]).byteLength;
+                if (totalBytes > BACKUP_LIMITS.maxTotalBytes) {
+                    throw new NoteError(413, 'BACKUP_TOO_LARGE', 'Backup payload exceeds size limit');
+                }
+            }
+            return {
+                folders: indexBefore.folders,
+                notes: indexBefore.notes.map((meta, i) => ({ ...meta, content: contents[i] }))
+            };
+        }
+
+        lastFailure = (indexSame && hasMissingOrCorrupt) ? 'inconsistent' : 'concurrent';
+
+        if (attempt < BACKUP_LIMITS.maxSnapshotAttempts) {
+            const delay = computeDelay(attempt);
+            if (delay > 0) {
+                await new Promise(resolve => setTimeout(resolve, delay));
+            }
+        }
+    }
+
+    if (lastFailure === 'inconsistent') {
+        throw new NoteError(500, 'BACKUP_INCONSISTENT_DATA', 'Backup data is inconsistent');
+    }
+    throw new NoteError(409, 'BACKUP_CONCURRENT_MODIFICATION', 'Notes were modified during backup, please retry');
 }

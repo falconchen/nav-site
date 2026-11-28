@@ -646,6 +646,40 @@
             </div>
             <div class="api-section-subtitle">已授权的应用</div>
             <div class="api-token-list" id="oauthGrantList"></div>
+
+            <h4 class="api-section-title">记事本自动备份</h4>
+            <p class="api-tokens-hint">
+                备份令牌仅具有记事本只读备份权限，无法访问 <code>/api/v1</code>、MCP 或修改任何数据。
+                可配合 <code>crontab</code> 请求下面的地址定时下载全量 ZIP 备份，请求时放在 <code>Authorization: Bearer &lt;令牌&gt;</code> 头里。令牌不会过期，不用时请吊销。
+            </p>
+            <div class="api-token-new-row mcp-url-row" style="margin-bottom: 16px;">
+                <code id="backupNotesUrl"></code>
+                <button type="button" class="btn btn-secondary" onclick="copyBackupNotesUrl()">
+                    <i class="fas fa-copy"></i>
+                    复制
+                </button>
+            </div>
+
+            <form class="api-token-create" onsubmit="event.preventDefault(); createBackupToken();">
+                <input type="text" id="backupTokenName" class="form-input" maxlength="50" placeholder="备份令牌名称，如「家用 NAS 定时备份」">
+                <button type="submit" class="btn btn-primary" id="backupTokenCreateBtn">
+                    <i class="fas fa-plus"></i>
+                    生成
+                </button>
+            </form>
+
+            <div class="api-token-new" id="backupTokenNew" hidden>
+                <p><i class="fas fa-exclamation-circle"></i> 请立即复制保存，关闭后无法再次查看。</p>
+                <div class="api-token-new-row">
+                    <code id="backupTokenNewValue"></code>
+                    <button type="button" class="btn btn-secondary" onclick="copyNewBackupToken()">
+                        <i class="fas fa-copy"></i>
+                        复制
+                    </button>
+                </div>
+            </div>
+
+            <div class="api-token-list" id="backupTokenList"></div>
         </div>
     </div>
 

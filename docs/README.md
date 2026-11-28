@@ -20,6 +20,7 @@
 
 - [FRONTEND_LOADING.md](FRONTEND_LOADING.md)：收藏加载、超时与重试，退出登录时清除本地数据
 - [notes-export.md](notes-export.md)：记事本导出
+- [NOTES_BACKUP.md](NOTES_BACKUP.md)：记事本自动备份接口、只读备份令牌与 Linux / macOS crontab 定时脚本
 - [notes-markdown.md](notes-markdown.md)：记事本的 Markdown 渲染和 vendor 构建
 
 ## 计划与记录
