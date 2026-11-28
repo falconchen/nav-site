@@ -243,7 +243,7 @@ PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin
 | `BACKUP_TOKEN_FILE` | 空 | 推荐，权限 `600` 的令牌文件路径（自动去除首尾空白与换行） |
 | `BACKUP_TOKEN` | 空 | 备选，直接传入令牌（未设置 `BACKUP_TOKEN_FILE` 时生效） |
 | `BACKUP_DIR` | `$HOME/backups/nav-site-notes` | 备份保存目录（新建目录与文件默认 `umask 077`） |
-| `BACKUP_LOG_FILE` | `$BACKUP_DIR/backup.log` | 日志文件路径（UTC 时间戳，不含令牌） |
+| `BACKUP_LOG_FILE` | `$BACKUP_DIR/backup.log` | 日志文件路径（本地时间戳，不含令牌） |
 | `BACKUP_KEEP_COUNT` | `30` | 按份数保留最新 N 份备份 |
 | `BACKUP_RETENTION_DAYS` | `0` | 按天数清理阈值；`0` 表示不按天额外清理 |
 | `BACKUP_MIN_KEEP` | `5` | 最小保底份数，无论按份数还是按天数，永远至少保留最新 M 份 |
@@ -261,7 +261,7 @@ PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin
 3. 校验 ZIP 归档结构与所有文件 CRC-32（优先 `unzip -tq`，缺失时回退 `python3 -m zipfile -t`）；
 4. 校验归档包含 `manifest.json`（存在 `python3` 时进一步核对 `schemaVersion == 1`、`stats.totalNotes` 与 `X-Backup-Notes-Count` 一致，且全部 `notes[].path` / `folders[].path` 无路径穿越并实际存在于归档中）。
 
-全部通过后才会通过同分区 `mv` 原子落盘为 `notes-backup-YYYYMMDD-HHMMSSZ.zip`，随后再按保留策略清理旧备份。
+全部通过后才会通过同分区 `mv` 原子落盘为 `notes-backup-YYYYMMDD-HHMMSS.zip`（本机本地时间），随后再按保留策略清理旧备份。
 
 ---
 

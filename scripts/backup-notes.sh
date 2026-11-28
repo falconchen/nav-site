@@ -61,7 +61,7 @@ _has_ALLOW_HTTP="${ALLOW_HTTP+1}"; _val_ALLOW_HTTP="${ALLOW_HTTP:-}"
 
 if [[ -n "${BACKUP_ENV_FILE:-}" ]]; then
   if [[ ! -f "$BACKUP_ENV_FILE" || ! -r "$BACKUP_ENV_FILE" ]]; then
-    printf '[%s] [ERROR] 配置文件不存在或不可读: %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$BACKUP_ENV_FILE" >&2
+    printf '[%s] [ERROR] 配置文件不存在或不可读: %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$BACKUP_ENV_FILE" >&2
     exit 1
   fi
   # shellcheck disable=SC1090
@@ -138,15 +138,15 @@ trap 'exit 129' HUP
 # ---------------------------------------------------------------------------
 # 工具函数
 # ---------------------------------------------------------------------------
-utc_now() {
-  date -u '+%Y-%m-%dT%H:%M:%SZ'
+local_now() {
+  date '+%Y-%m-%dT%H:%M:%S%z'
 }
 
 log_msg() {
   local level="$1"
   shift
   local line
-  line="[$(utc_now)] [$level] $*"
+  line="[$(local_now)] [$level] $*"
   if [[ "$LOG_READY" -eq 1 ]]; then
     printf '%s\n' "$line" >> "$BACKUP_LOG_FILE" 2>/dev/null || true
   fi
@@ -615,7 +615,7 @@ fi
 # ---------------------------------------------------------------------------
 # 原子落盘与 latest.zip 软链更新
 # ---------------------------------------------------------------------------
-ts="$(date -u '+%Y%m%d-%H%M%SZ')"
+ts="$(date '+%Y%m%d-%H%M%S')"
 target_zip="$BACKUP_DIR/notes-backup-${ts}.zip"
 if [[ -e "$target_zip" ]]; then
   suffix=1

@@ -184,7 +184,7 @@ test('正常下载全链路：Bearer 鉴权、四层校验、原子落盘、系�
 
             const zips = listBackupZips(backupDir);
             assert.equal(zips.length, 1);
-            assert.match(zips[0], /^notes-backup-\d{8}-\d{6}Z\.zip$/);
+            assert.match(zips[0], /^notes-backup-\d{8}-\d{6}\.zip$/);
             assert.deepEqual(listTempArtifacts(backupDir), []);
 
             const zipPath = path.join(backupDir, zips[0]);
@@ -196,9 +196,9 @@ test('正常下载全链路：Bearer 鉴权、四层校验、原子落盘、系�
             assert.equal(fs.statSync(zipPath).mode & 0o077, 0);
             assert.equal(fs.statSync(logFile).mode & 0o077, 0);
 
-            // 日志记录成功信息且绝不泄露令牌明文
+            // 日志记录成功信息（本地时间带时区偏移）且绝不泄露令牌明文
             const logText = fs.readFileSync(logFile, 'utf8');
-            assert.match(logText, /\[INFO\] 备份成功:/);
+            assert.match(logText, /^\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}\] \[INFO\] 备份成功:/m);
             assert.equal(logText.includes(token), false);
             assert.equal(result.stderr.includes(token), false);
 
